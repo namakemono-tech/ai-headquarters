@@ -23,7 +23,7 @@ const api = new Function('require', `${block}\nreturn { fingerprints, sameFp, po
 // 作戦記録のファイルから指紋を計算する
 const fingerprintFile = (p) => api.fingerprints(fs.readFileSync(p, "utf8"));
 
-// 計画の決心の記録(state/approvals.jsonl の1行)。作戦記録の本文 text の2つの指紋を持たせる(0.6.0)。
+// 計画の承認の記録(state/approvals.jsonl の1行)。作戦記録の本文 text の2つの指紋を持たせる(0.6.0)。
 // テストの準備で、承認済みの作戦を作るのに使う
 const planRow = (text, session = 'S1', operation = 'OP-001') => `${JSON.stringify({ ts: '2026-11-25T00:00:00.000Z', session_id: session, operation, kind: 'plan', ...api.fingerprints(text) })}\n`;
 

@@ -1,6 +1,6 @@
 'use strict';
 // 0.6.0 の Hooks のうち、承認の引き継ぎ(v060-approval.test.js)の外のもの。
-// - 承認の記録の細部: 「承認」の一致の規則、壊れた入力、作戦番号の揺れ、目標の決心の行の語、方針が無いとき(approval.test.js から移した)
+// - 承認の記録の細部: 「承認」の一致の規則、壊れた入力、作戦番号の揺れ、目標の承認の行の語、方針が無いとき(approval.test.js から移した)
 // - 指紋: approval.js と guard.js の印のあいだが一字も違わないこと、書式(fingerprint.test.js から移した)
 // - 時計と知らせ(伺4): clock.js の事実の知らせと設定の線、guard.js の指揮官の画面への1回だけの知らせ
 const { test, describe, after } = require('node:test');
@@ -15,7 +15,7 @@ fs.mkdirSync(path.join(__dirname, '.tmp'), { recursive: true });
 const TMP = fs.mkdtempSync(path.join(__dirname, '.tmp', 'v6h-'));
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* 後始末の失敗では落とさない */ } });
 
-const OP = (decision = '未決心', policy = '要旨: unit が src/a.js を直す\n変更してよい範囲: src/a.js') => `# OP-001
+const OP = (decision = '未', policy = '要旨: unit が src/a.js を直す\n変更してよい範囲: src/a.js') => `# OP-001
 ## 企図
 src/a.js を直す
 ## 目標
@@ -23,7 +23,7 @@ src/a.js を直す
 ## 方針
 ${policy}
 ## 承認
-目標の決心: ${decision}
+目標の承認: ${decision}
 ## いま
 なし
 ## 任務の記録
@@ -126,39 +126,48 @@ describe('承認の記録: 作戦番号の揺れ', () => {
   });
 });
 
-describe('承認の記録: 「目標の決心: 」の行の語と、方針', () => {
-  for (const [line, kind] of [['未決心', 'goals'], ['修正 物差しを1つ足した', 'plan'], ['省略 企図に目標がすべてある', 'plan'], ['承認 2026-11-25 10:00', 'goals'], ['未決心(回答待ち)', 'goals'], ['しゅうせい', 'goals']]) {
-    test(`「目標の決心: ${line}」での最初の「承認」は ${kind}`, () => {
+describe('承認の記録: 「目標の承認: 」の行の語と、方針', () => {
+  for (const [line, kind] of [['未', 'goals'], ['修正 物差しを1つ足した', 'plan'], ['省略 企図に目標がすべてある', 'plan'], ['済 2026-11-25 10:00', 'goals'], ['未(回答待ち)', 'goals'], ['しゅうせい', 'goals']]) {
+    test(`「目標の承認: ${line}」での最初の「承認」は ${kind}`, () => {
       const root = fix({ 'OP-001.md': OP(line) });
       say(root, '承認');
       assert.equal(rows(root)[0].kind, kind);
       assert.equal(dec(launch(root)), kind === 'plan' ? null : 'deny');
     });
   }
-  test('「目標の決心: 」の行が無い作戦記録では、目標の決心に倒す', () => {
-    const root = fix({ 'OP-001.md': OP().replace(/^目標の決心: .*\n/m, '') });
+  // 0.6.0 の雛形の行(「目標の決心: 」)も同じ意味で読む
+  for (const [line, kind] of [['未決心', 'goals'], ['修正 物差しを1つ足した', 'plan'], ['省略 企図に目標がすべてある', 'plan'], ['承認 2026-11-25 10:00', 'goals'], ['未決心(回答待ち)', 'goals']]) {
+    test(`0.6.0 の行「目標の決心: ${line}」での最初の「承認」は ${kind}`, () => {
+      const root = fix({ 'OP-001.md': OP().replace(/^目標の承認: .*$/m, `目標の決心: ${line}`) });
+      say(root, '承認');
+      assert.equal(rows(root)[0].kind, kind);
+      assert.equal(dec(launch(root)), kind === 'plan' ? null : 'deny');
+    });
+  }
+  test('「目標の承認: 」の行が無い作戦記録では、目標の承認に倒す', () => {
+    const root = fix({ 'OP-001.md': OP().replace(/^目標の承認: .*\n/m, '') });
     say(root, '承認');
     assert.equal(rows(root)[0].kind, 'goals');
   });
   for (const [label, policy] of [['未作成', '未作成'], ['空', ''], ['括弧だけ', '(行動方針の要旨、変更してよい範囲)']]) {
-    test(`方針が${label}のときは、計画の決心として記録せず、案内を出す`, () => {
+    test(`方針が${label}のときは、計画の承認として記録せず、案内を出す`, () => {
       const root = fix({ 'OP-001.md': OP('修正 x', policy) });
       assert.match(ctx(say(root, '承認')), /「## 方針」が書かれていない/);
       assert.equal(rows(root).length, 0);
       assert.equal(dec(launch(root)), 'deny');
     });
   }
-  test('計画の決心では、「## 承認」に計画の決心の1行が書き足される(指紋つき)', () => {
+  test('計画の承認では、「## 承認」に計画の承認の1行が書き足される(指紋つき)', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
     say(root, '承認');
     const t = fs.readFileSync(path.join(root, '.ai-headquarters', 'operations', 'OP-001.md'), 'utf8');
     const fp = FP.fingerprints(t);
-    assert.match(t, new RegExp(`## 承認\\n目標の決心: 修正 x\\n計画の決心: 承認 \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\(指紋 ${fp.fp_goals}/${fp.fp_policy}\\)\\n## いま`));
+    assert.match(t, new RegExp(`## 承認\\n目標の承認: 修正 x\\n計画の承認: \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\(指紋 ${fp.fp_goals}/${fp.fp_policy}\\)\\n## いま`));
   });
 });
 
-describe('0.5.0 までの形の作戦記録(互換の処理は持たず、区切りで閉じて残りを新しい作戦として立てる移し方を示す。T0 の決心と第3段の指示)', () => {
-  // 0.5.0 の雛形の要所(「### 時程」「## 計画」「### 目標の決心」)。計画の決心まで受けて、unit を動かしていた作戦
+describe('0.5.0 までの形の作戦記録(互換の処理は持たず、区切りで閉じて残りを新しい作戦として立てる移し方を示す。T0 で決めたことと第3段の指示)', () => {
+  // 0.5.0 の雛形の要所(「### 時程」「## 計画」「### 目標の決心」)。計画まで承認を受けて、unit を動かしていた作戦
   const OLD = `# OP-002 作戦記録
 ## 企図
 x
@@ -216,7 +225,7 @@ src/a.js が直っている
     assert.equal(dec(launch(root, 'S1')), 'deny');
     say(root, '承認');
     const p3 = path.join(dir, 'OP-003.md');
-    fs.writeFileSync(p3, fs.readFileSync(p3, 'utf8').replace('目標の決心: 未決心', '目標の決心: 承認'));
+    fs.writeFileSync(p3, fs.readFileSync(p3, 'utf8').replace('目標の承認: 未', '目標の承認: 済'));
     say(root, '承認');
     assert.deepEqual(rows(root).filter((r) => r.operation === 'OP-003').map((r) => r.kind), ['goals', 'plan']);
     assert.equal(dec(launch(root, 'S1')), null);
@@ -243,7 +252,7 @@ describe('独立した点検(T10)の指摘で直したもの', () => {
     const before = rows(root).length;
     assert.match(ctx(say(root, '承認')), /閉じている[\s\S]*記録していません/);
     assert.equal(rows(root).length, before);
-    assert.equal(fs.readFileSync(p, 'utf8').split('計画の決心: ').length - 1, 1, '閉じた作戦の「## 承認」に行を足さない');
+    assert.equal(fs.readFileSync(p, 'utf8').split('計画の承認: ').length - 1, 1, '閉じた作戦の「## 承認」に行を足さない');
   });
   test('軽1: 「引き継ぎ待ち: なし」は引き継ぎ待ちとして記録せず、別のセッションは受け継げない。日時を書いた行は記録する', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
@@ -277,7 +286,7 @@ describe('指紋', () => {
     assert.match(a.fp_goals, /^[0-9a-f]{12}$/);
     assert.match(a.fp_policy, /^[0-9a-f]{12}$/);
     assert.notEqual(FP.fingerprints(OP().replace('必成: src/a.js', '必成: src/b.js')).fp_goals, a.fp_goals);
-    assert.notEqual(FP.fingerprints(OP('未決心', '要旨: 別')).fp_policy, a.fp_policy);
+    assert.notEqual(FP.fingerprints(OP('未', '要旨: 別')).fp_policy, a.fp_policy);
     // 空行と行末の空白、節の外は指紋を変えない
     assert.deepEqual(FP.fingerprints(OP().replace('## 方針\n', '## 方針\n\n').replace('src/a.js が直っている', 'src/a.js が直っている  ')), a);
     assert.deepEqual(FP.fingerprints(OP().replace('## いま\nなし', '## いま\n次は inspector')), a);

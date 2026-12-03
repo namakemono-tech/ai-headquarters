@@ -61,13 +61,13 @@ describe('スキルの形', () => {
 
 describe('仕組みの事実: Hooks が読む書式と、本文の一致', () => {
   const tpl = read('templates', 'operations-log.md');
-  test('作戦記録の雛形は見出し9つで、Hooks が読む2行(「目標の決心: 未決心」と「## 結果」の「未完了」)がある', () => {
+  test('作戦記録の雛形は見出し9つで、Hooks が読む2行(「目標の承認: 未」と「## 結果」の「未完了」)がある', () => {
     assert.deepEqual(tpl.split('\n').filter((l) => /^## /.test(l)), ['## 企図', '## 目標', '## 方針', '## 承認', '## いま', '## 任務の記録', '## 処置事項', '## 片付け', '## 結果']);
-    assert.match(tpl, /^## 承認\n目標の決心: 未決心$/m);
+    assert.match(tpl, /^## 承認\n目標の承認: 未$/m);
     assert.match(tpl, /^## 結果\n未完了$/m);
   });
-  test('Hooks が読む書式は、【変更してよいファイル】、「目標の決心: 」、「未完了」、引き継ぎの2つの行。スキルの文と Hooks に同じ語がある', () => {
-    for (const w of ['【変更してよいファイル】', '目標の決心: ', '未完了', '引き継ぎ待ち: ']) {
+  test('Hooks が読む書式は、【変更してよいファイル】、「目標の承認: 」、「未完了」、引き継ぎの2つの行。スキルの文と Hooks に同じ語がある', () => {
+    for (const w of ['【変更してよいファイル】', '目標の承認: ', '未完了', '引き継ぎ待ち: ']) {
       assert.ok(SKILL.body.includes(w), `スキル: ${w}`);
       assert.ok(GUARD.includes(w) || read('hooks', 'approval.js').includes(w), `Hooks: ${w}`);
     }

@@ -209,8 +209,8 @@ describe('inspector の git 許可リスト', () => {
     'git log -n 5', 'git log --stat', 'git log --format=%h', 'git log --format=%h -- src/a.js', 'git show --stat HEAD',
     'git show --name-only abc123', 'git diff', 'git diff --stat', 'git diff --name-only', 'git diff --name-status HEAD~1',
     'git diff --cached', 'git diff --staged --stat', 'git diff main..feature -- src/a.js', 'git show HEAD:src/a.js',
-    // 0.5.0 の第3段(指揮官の決心): 読み取りだけの ls と git ls-files
-    // 0.6.0 第2段(指揮官の決心): git -C <フォルダ> の読み取りと、つないだ読み取り
+    // 0.5.0 の第3段(指揮官が決めたこと): 読み取りだけの ls と git ls-files
+    // 0.6.0 第2段(指揮官が決めたこと): git -C <フォルダ> の読み取りと、つないだ読み取り
     'git -C . status', 'git -C ../sample status --short', 'git -C . ls-files', 'git -C . log --oneline -n 5', 'git status && ls',
     'ls', 'ls docs', 'ls -la docs', 'ls -1 src', 'ls -R tests', 'ls src/a.js', 'git ls-files', 'git ls-files docs', 'git ls-files --others --exclude-standard', 'git ls-files --deleted',
   ];

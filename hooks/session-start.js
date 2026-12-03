@@ -7,7 +7,7 @@ const path = require('node:path');
 const ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
 // 0.5.0 までの形の作戦記録の移し方(guard.js と同じ文)
-const MIGRATE = (op) => `書き直すより、次の形で移すことを勧めます。(1) ${op} の「## 結果」の最初の行を、ここまでの結果と「残りは次の作戦に移す」に書き換えて閉じる。(2) 残りの仕事を、次の番号の作戦記録として新しい雛形(mission-analysis の「作戦記録」の章。見出し9つ)で立て、「## 企図」に「経過: ${op}(0.5.0 の形の記録)」の1行だけを置く。(3) 新しい作戦の目標と方針を、ふつうの作戦と同じく、目標の決心と計画の決心で指揮官に示し、それぞれ「承認」とだけ入力してもらう。`;
+const MIGRATE = (op) => `書き直すより、次の形で移すことを勧めます。(1) ${op} の「## 結果」の最初の行を、ここまでの結果と「残りは次の作戦に移す」に書き換えて閉じる。(2) 残りの仕事を、次の番号の作戦記録として新しい雛形(mission-analysis の「作戦記録」の章。見出し9つ)で立て、「## 企図」に「経過: ${op}(0.5.0 の形の記録)」の1行だけを置く。(3) 新しい作戦の目標と方針を、ふつうの作戦と同じく、目標の承認と計画の承認で指揮官に示し、それぞれ「承認」とだけ入力してもらう。`;
 
 // 設定ファイル(.ai-headquarters/config.json)の models から、4体の役の名前と、モデルの名前らしい値だけを拾って1行にする
 function modelsLine() {
@@ -23,7 +23,7 @@ function modelsLine() {
   } catch { return null; }
 }
 
-// 続いている作戦(最新の作戦記録の「## 結果」が「未完了」で、計画の決心の記録があり、このセッションはまだその作戦に関わっていない)
+// 続いている作戦(最新の作戦記録の「## 結果」が「未完了」で、計画の承認の記録があり、このセッションはまだその作戦に関わっていない)
 function continuingLine(sessionId) {
   try {
     const dir = path.join(ROOT, '.ai-headquarters', 'operations');
@@ -36,9 +36,9 @@ function continuingLine(sessionId) {
     const i = lines.indexOf('## 結果');
     const res = i < 0 ? '' : (lines.slice(i + 1).find((l) => l !== '') || '');
     if (i >= 0 && res !== '' && !res.startsWith('未完了') && !res.startsWith('#')) return null;
-    // 0.5.0 までの形(guard.js と同じ見分け方)。承認の記録が無くても知らせる(0.6.0 を入れたあと、最初に通る道のため)
-    if (!/^目標の決心\s*[:：]/m.test(text) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(text) || /^##\s*計画\s*$/m.test(text))) {
-      return `${op} は 0.5.0 までの形の作戦記録で、続いています。0.6.0 では、この形の承認を受け継ぎません。${MIGRATE(op)}`;
+    // 0.5.0 までの形(guard.js と同じ見分け方。「目標の決心: 」は 0.6.0 の行)。承認の記録が無くても知らせる(0.6.0 を入れたあと、最初に通る道のため)
+    if (!/^目標の(?:承認|決心)\s*[:：]/m.test(text) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(text) || /^##\s*計画\s*$/m.test(text))) {
+      return `${op} は 0.5.0 までの形の作戦記録で、続いています。0.6.0 からは、この形の承認を受け継ぎません。${MIGRATE(op)}`;
     }
     let rows = [];
     try { rows = fs.readFileSync(path.join(ROOT, '.ai-headquarters', 'state', 'approvals.jsonl'), 'utf8').split(/\r?\n/).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && r.operation === op); } catch { /* 無い */ }

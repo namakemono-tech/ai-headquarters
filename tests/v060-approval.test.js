@@ -1,6 +1,6 @@
 'use strict';
 // 0.6.0 の承認の引き継ぎ(実装の最初の任務。設計書 4.2、受5、失4)。
-// 新しい雛形(rules-draft の8章。見出し8つ、「### 時程」が無い)の作戦記録で、目標の決心と計画の決心を受け、
+// 新しい雛形(rules-draft の8章。見出し8つ、「### 時程」が無い)の作戦記録で、目標の承認と計画の承認を受け、
 // セッションを替えても「承認」の入れ直しが0回で unit を起動できることを確かめる。
 // 0.5.0 の Hooks では、「### 時程」の無い作戦記録は引き継ぎの無い古い道(approval.json)に入るので、このテストは落ちる。
 // T4 と T5 のあとに、すべて通ることを確かめる。
@@ -25,7 +25,7 @@ src/a.js の誤りを直す
 ## 方針
 未作成
 ## 承認
-目標の決心: 未決心
+目標の承認: 未
 ## いま
 なし
 ## 任務の記録
@@ -80,13 +80,13 @@ function mainEdit(root, s, head, newBody) {
   fs.writeFileSync(opFile(root), before.slice(0, m.index) + m[1] + body + before.slice(m.index + m[0].length));
   return hook('approval.js', root, { session_id: s, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: opFile(root), old_string: oldBody.trimEnd(), new_string: body.trimEnd() } }, ['post']);
 }
-// 「## 承認」の「目標の決心: 」の行だけを書き換える(節の中の、Hooks が書き足した行は残す)
-function setGoalDecision(root, s, word) {
+// 「## 承認」の「目標の承認: 」の行だけを書き換える(節の中の、Hooks が書き足した行は残す)
+function setGoalApproval(root, s, word) {
   const before = fs.readFileSync(opFile(root), 'utf8');
-  const after = before.replace(/^目標の決心: .*$/m, `目標の決心: ${word}`);
-  assert.notEqual(after, before, '「目標の決心: 」の行が無い');
+  const after = before.replace(/^目標の承認: .*$/m, `目標の承認: ${word}`);
+  assert.notEqual(after, before, '「目標の承認: 」の行が無い');
   fs.writeFileSync(opFile(root), after);
-  hook('approval.js', root, { session_id: s, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: opFile(root), old_string: '目標の決心: 未決心', new_string: `目標の決心: ${word}` } }, ['post']);
+  hook('approval.js', root, { session_id: s, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: opFile(root), old_string: '目標の承認: 未', new_string: `目標の承認: ${word}` } }, ['post']);
 }
 
 // unit の命令書(rules-draft の7章の6見出し。【統制】は無い)
@@ -110,28 +110,28 @@ const unlock = (root) => {
 };
 const passes = (r, msg) => assert.ok(r.d !== 'deny' && r.d !== 'ask', `${msg}: ${r.d} ${r.reason}`);
 
-// S1 で、目標の決心と計画の決心を受けた作戦記録
+// S1 で、目標の承認と計画の承認を受けた作戦記録
 function decided() {
   const root = fix();
-  say(root, 'S1'); // 目標の決心
-  setGoalDecision(root, 'S1', '承認 2026-11-25 10:00');
+  say(root, 'S1'); // 目標の承認
+  setGoalApproval(root, 'S1', '済 2026-11-25 10:00');
   mainEdit(root, 'S1', '方針', POLICY);
-  say(root, 'S1'); // 計画の決心
-  passes(launch(root, 'S1'), '計画の決心のあと、同じセッションで unit を起動できる');
+  say(root, 'S1'); // 計画の承認
+  passes(launch(root, 'S1'), '計画の承認のあと、同じセッションで unit を起動できる');
   unlock(root);
   return root;
 }
 
 describe('0.6.0 承認: 新しい雛形の作戦記録(「### 時程」が無い)', () => {
-  test('目標の決心だけでは unit を起動できず、計画の決心のあとに起動できる', () => {
+  test('目標の承認だけでは unit を起動できず、計画の承認のあとに起動できる', () => {
     const root = fix();
     say(root, 'S1');
-    assert.equal(launch(root, 'S1').d, 'deny', '目標の決心だけでは止まる(K35)');
+    assert.equal(launch(root, 'S1').d, 'deny', '目標の承認だけでは止まる(K35)');
     unlock(root);
-    setGoalDecision(root, 'S1', '承認 2026-11-25 10:00');
+    setGoalApproval(root, 'S1', '済 2026-11-25 10:00');
     mainEdit(root, 'S1', '方針', POLICY);
     say(root, 'S1');
-    passes(launch(root, 'S1'), '計画の決心のあと');
+    passes(launch(root, 'S1'), '計画の承認のあと');
   });
 
   test('引き継ぎ待ちを「## いま」に書けば、別のセッションは「承認」の入れ直し0回で unit を起動できる', () => {
@@ -153,7 +153,7 @@ describe('0.6.0 承認: 新しい雛形の作戦記録(「### 時程」が無い
     assert.equal(saidCount(root, 'S2'), 1);
   });
 
-  test('申し出も引き継ぎ待ちも無い別のセッションの「承認」は、目標の決心に倒れ、unit は起動できない(K35、K75)', () => {
+  test('申し出も引き継ぎ待ちも無い別のセッションの「承認」は、目標の承認に倒れ、unit は起動できない(K35、K75)', () => {
     const root = decided();
     say(root, 'S2');
     assert.equal(launch(root, 'S2').d, 'deny');
@@ -186,8 +186,8 @@ describe('0.6.0 承認: 新しい雛形の作戦記録(「### 時程」が無い
     passes(launch(root, 'S1'), '「## 任務の記録」のあと'); unlock(root);
     mainEdit(root, 'S1', '処置事項', '処1 点検は1回にした。危険が低いため');
     passes(launch(root, 'S1'), '「## 処置事項」のあと'); unlock(root);
-    setGoalDecision(root, 'S1', '修正 物差しを1つ足した');
-    passes(launch(root, 'S1'), '「## 承認」の決心の行のあと'); unlock(root);
+    setGoalApproval(root, 'S1', '修正 物差しを1つ足した');
+    passes(launch(root, 'S1'), '「## 承認」の目標の行のあと'); unlock(root);
   });
 
   test('unit が終わる(SubagentStop)と同時に1体の印が外れ、次の unit を起動できる(実1 で見つけた直し)', () => {

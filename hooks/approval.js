@@ -1,8 +1,8 @@
 'use strict';
 // 承認の記録(0.6.0。設計書 4.2)。道は1本(state/approvals.jsonl)。
 // UserPromptSubmit: 指揮官の「承認」だけを、最新の作戦記録に結び付けて1行足す(goals、plan、milestone。accept もここで足すことがある)。
-//   目標の決心と計画の決心を分けて記録する(K35)。迷ったら止める側(目標の決心)に倒す。
-//   計画の決心と記録し直しの行には、「## 目標」と「## 方針」の2つの指紋を入れ、作戦記録の「## 承認」の節に1行書き足す。
+//   目標の承認と計画の承認を分けて記録する(K35)。迷ったら止める側(目標の承認)に倒す。
+//   計画の承認と記録し直しの行には、「## 目標」と「## 方針」の2つの指紋を入れ、作戦記録の「## 承認」の節に1行書き足す。
 // PostToolUse(引数 post): メインセッションが作戦記録の「## いま」に足した「引き継ぎ待ち: 」「受け継ぎの申し出: 」から、offer と claim を足す(K75)。
 // どんな入力でも指揮官の発言と作業を止めない(異常は握りつぶして exit 0)。
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const path = require('node:path');
 const AHQ = '.ai-headquarters';
 
 // 0.5.0 までの形の作戦記録の移し方(guard.js と同じ文)
-const MIGRATE = (op) => `書き直すより、次の形で移すことを勧めます。(1) ${op} の「## 結果」の最初の行を、ここまでの結果と「残りは次の作戦に移す」に書き換えて閉じる。(2) 残りの仕事を、次の番号の作戦記録として新しい雛形(mission-analysis の「作戦記録」の章。見出し9つ)で立て、「## 企図」に「経過: ${op}(0.5.0 の形の記録)」の1行だけを置く。(3) 新しい作戦の目標と方針を、ふつうの作戦と同じく、目標の決心と計画の決心で指揮官に示し、それぞれ「承認」とだけ入力してもらう。`;
+const MIGRATE = (op) => `書き直すより、次の形で移すことを勧めます。(1) ${op} の「## 結果」の最初の行を、ここまでの結果と「残りは次の作戦に移す」に書き換えて閉じる。(2) 残りの仕事を、次の番号の作戦記録として新しい雛形(mission-analysis の「作戦記録」の章。見出し9つ)で立て、「## 企図」に「経過: ${op}(0.5.0 の形の記録)」の1行だけを置く。(3) 新しい作戦の目標と方針を、ふつうの作戦と同じく、目標の承認と計画の承認で指揮官に示し、それぞれ「承認」とだけ入力してもらう。`;
 
 function latestOperation(root) {
   try {
@@ -61,12 +61,13 @@ function policyWritten(text) {
 }
 // ---- 指紋(ここまで)
 
-// 「## 承認」の節の「目標の決心: 」の行の語(承認、修正、省略、未決心)。読めなければ null
-function goalDecision(text) {
+// 「## 承認」の節の「目標の承認: 」の行の語(未、済、修正、省略)。読めなければ null。
+// 0.6.0 の雛形の「目標の決心: 」の行(未決心、承認、修正、省略)も、同じ意味で読む(未決心は未、承認は済)
+function goalApproval(text) {
   const b = fpBody(fpLines(text), '## 承認');
-  const l = (b || '').split('\n').map((x) => x.trim()).find((x) => /^目標の決心\s*[:：]/.test(x));
-  const m = l ? /^目標の決心\s*[:：]\s*(承認|修正|省略|未決心)/.exec(l) : null;
-  return m ? m[1] : null;
+  const l = (b || '').split('\n').map((x) => x.trim()).find((x) => /^目標の(?:承認|決心)\s*[:：]/.test(x));
+  const m = l ? /^目標の(?:承認|決心)\s*[:：]\s*(未決心|未|済|承認|修正|省略)/.exec(l) : null;
+  return m ? ({ 未決心: '未', 承認: '済' }[m[1]] || m[1]) : null;
 }
 function readRows(root, operation) {
   let raw = '';
@@ -143,8 +144,8 @@ function mainPrompt(input) {
     say('UserPromptSubmit', `作戦記録 ${operation} は閉じている(「## 結果」が「未完了」ではない)ので、承認は記録していません。新しい仕事なら、次の番号の作戦記録を新しい雛形で作ってから、目標と方針を示し、もう一度「承認」と入力してもらってください。実行だけの依頼なら、このまま進めてください。`);
     return;
   }
-  // 0.5.0 までの形の作戦記録は記録せずに、移し方を示す(guard.js と同じ見分け方と同じ文)
-  if (!/^目標の決心\s*[:：]/m.test(String(log || '')) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(String(log || '')) || /^##\s*計画\s*$/m.test(String(log || '')))) {
+  // 0.5.0 までの形の作戦記録は記録せずに、移し方を示す(guard.js と同じ見分け方と同じ文。「目標の決心: 」は 0.6.0 の行)
+  if (!/^目標の(?:承認|決心)\s*[:：]/m.test(String(log || '')) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(String(log || '')) || /^##\s*計画\s*$/m.test(String(log || '')))) {
     say('UserPromptSubmit', `作戦記録 ${operation} は 0.5.0 までの形(「### 時程」や「## 計画」がある)なので、承認は記録していません。${MIGRATE(operation)}`);
     return;
   }
@@ -162,29 +163,29 @@ function mainPrompt(input) {
     holder = acc;
     inherited = true;
   }
-  // 計画の決心とするのは、次のどれか。(4) 承認を持つセッションの「承認」(記録し直し)。(1) 同じセッションで目標の決心が記録済み。
-  // (2) 「目標の決心: 」の行が「修正」か「省略」で、まだ誰も承認を持っていない。(3) 受け継ぎの申し出のあと(指紋が前の計画の決心と同じとき)。
-  // どれでもなければ、目標の決心に倒す
+  // 計画の承認とするのは、次のどれか。(4) 承認を持つセッションの「承認」(記録し直し)。(1) 同じセッションで目標の承認が記録済み。
+  // (2) 「目標の承認: 」の行が「修正」か「省略」で、まだ誰も承認を持っていない。(3) 受け継ぎの申し出のあと(指紋が前の計画の承認と同じとき)。
+  // どれでもなければ、目標の承認に倒す
   const lastPlan = lastOf(rows, ['plan', 'milestone']);
   let kind;
   if (holder && holder.session_id === me) kind = 'milestone';
   else if (rows.some((r) => r.kind === 'goals' && r.session_id === me)) kind = 'plan';
-  else if (!holder && ['修正', '省略'].includes(goalDecision(log))) kind = 'plan';
+  else if (!holder && ['修正', '省略'].includes(goalApproval(log))) kind = 'plan';
   else if (rows.some((r) => r.kind === 'claim' && r.session_id === me) && sameFp(lastPlan, fp)) kind = 'plan';
   else kind = 'goals';
   const ts = new Date().toISOString();
   if (kind === 'goals') {
     appendRow(root, { ts, session_id: me, operation, kind });
-    say('UserPromptSubmit', `指揮官の承認を、目標の決心として ${operation} に記録しました。unit はまだ起動できません。「## 承認」の「目標の決心: 」の行を「目標の決心: 承認 」と日時に書き換え、計画を「## 方針」に書いて示し、改めて「承認」とだけ入力してもらってください。(別のセッションで続けている作戦なら、「## いま」に「受け継ぎの申し出: 」の行を書いてから「承認」を受けると、計画の決心として記録されます。)`);
+    say('UserPromptSubmit', `指揮官の承認を、目標の承認として ${operation} に記録しました。unit はまだ起動できません。「## 承認」の目標の行を「目標の承認: 済 」と日時に書き換え(0.6.0 の雛形で作った記録でも、この形に書き換えてかまいません)、計画を「## 方針」に書いて示し、改めて「承認」とだけ入力してもらってください。(別のセッションで続けている作戦なら、「## いま」に「受け継ぎの申し出: 」の行を書いてから「承認」を受けると、計画の承認として記録されます。)`);
     return;
   }
   if (!policyWritten(log)) {
-    say('UserPromptSubmit', `${operation} の「## 方針」が書かれていない(節が無い、空、または「未作成」)ため、計画の決心として記録していません。方針を作戦記録に書いて示してから、もう一度「承認」と入力してもらってください。`);
+    say('UserPromptSubmit', `${operation} の「## 方針」が書かれていない(節が無い、空、または「未作成」)ため、計画の承認として記録していません。方針を作戦記録に書いて示してから、もう一度「承認」と入力してもらってください。`);
     return;
   }
   appendRow(root, { ts, session_id: me, operation, kind, ...fp });
-  if (file) noteInLog(file, `計画の決心: 承認 ${stamp(ts)}(指紋 ${fp.fp_goals}/${fp.fp_policy})`);
-  let t = `${inherited ? `引き継ぎ待ちの ${operation} の承認を、このセッションに引き継ぎました。` : ''}指揮官の承認を、${kind === 'plan' ? '計画の決心として' : ''} ${operation} に記録${kind === 'plan' ? '' : 'し直'}しました(指紋 ${fp.fp_goals}/${fp.fp_policy})。作戦記録の「## 承認」に1行書き足しました。このあと「## 目標」か「## 方針」を書き換えると、unit を起動できなくなります(ほかの節は変えてかまいません)。`;
+  if (file) noteInLog(file, `計画の承認: ${stamp(ts)}(指紋 ${fp.fp_goals}/${fp.fp_policy})`);
+  let t = `${inherited ? `引き継ぎ待ちの ${operation} の承認を、このセッションに引き継ぎました。` : ''}指揮官の承認を、${kind === 'plan' ? '計画の承認として' : ''} ${operation} に記録${kind === 'plan' ? '' : 'し直'}しました(指紋 ${fp.fp_goals}/${fp.fp_policy})。作戦記録の「## 承認」に1行書き足しました。このあと「## 目標」か「## 方針」を書き換えると、unit を起動できなくなります(ほかの節は変えてかまいません)。`;
   if (kind === 'milestone') {
     const prev = lastOf(rows, HOLD);
     if (prev && !sameFp(prev, fp)) t += '前の承認のあとで「## 目標」か「## 方針」が書き換えられています。書き換えた点を指揮官に示していなければ、いま示してください。';

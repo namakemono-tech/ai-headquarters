@@ -138,7 +138,7 @@ describe('hooks.json の登録', () => {
 });
 
 describe('続いている作戦の1行(0.6.0)', () => {
-  const OPT = (result = '未完了') => `# OP-002\n## 目標\nx\n## 方針\ny\n## 承認\n目標の決心: 承認\n## いま\nなし\n## 結果\n${result}\n`;
+  const OPT = (result = '未完了') => `# OP-002\n## 目標\nx\n## 方針\ny\n## 承認\n目標の承認: 済\n## いま\nなし\n## 結果\n${result}\n`;
   function opProj(rows, result) {
     const d = fs.mkdtempSync(path.join(TMP, 'cont-'));
     fs.mkdirSync(path.join(d, '.ai-headquarters', 'operations'), { recursive: true });
@@ -152,7 +152,7 @@ describe('続いている作戦の1行(0.6.0)', () => {
     delete env.CLAUDE_PLUGIN_ROOT;
     return ctx(spawnSync(process.execPath, [SS], { input: JSON.stringify({ session_id: session, hook_event_name: 'SessionStart' }), encoding: 'utf8', env })).additionalContext;
   };
-  test('計画の決心のある未完了の作戦は、承認を持っていないことと、受け継ぎの申し出の書き方を伝える', () => {
+  test('計画の承認のある未完了の作戦は、承認を持っていないことと、受け継ぎの申し出の書き方を伝える', () => {
     const t = at(opProj([{ session_id: 'S1', kind: 'plan' }]));
     assert.ok(t.includes('OP-002 は続いています'), t);
     assert.ok(t.includes('受け継ぎの申し出: '), t);
@@ -162,7 +162,7 @@ describe('続いている作戦の1行(0.6.0)', () => {
     assert.ok(t.includes('OP-002 は引き継ぎ待ちです'), t);
     assert.ok(t.includes('入れ直しは要りません'), t);
   });
-  test('計画の決心が無い作戦、終わった作戦、すでに関わったセッションには出さない', () => {
+  test('計画の承認が無い作戦、終わった作戦、すでに関わったセッションには出さない', () => {
     assert.ok(!at(opProj([{ session_id: 'S1', kind: 'goals' }])).includes('OP-002'));
     assert.ok(!at(opProj([{ session_id: 'S1', kind: 'plan' }], '完了: x')).includes('OP-002'));
     assert.ok(!at(opProj([{ session_id: 'S1', kind: 'plan' }]), 'S1').includes('OP-002'));
