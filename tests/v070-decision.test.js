@@ -220,12 +220,14 @@ describe('0.7.0: 決心の行が無い作戦記録も今までどおり(受6)', 
   });
 });
 
+// 0.7.1 から、版は 0.7.x のどれか。README と requirements.md は plugin.json と同じ版(0.7.1 の版は v071-goal-coa で確かめる)
 describe('0.7.0: 版(受8)', () => {
-  test('plugin.json、README、requirements.md が 0.7.0。marketplace.json に別の版を書いていない', () => {
-    assert.equal(JSON.parse(rd('.claude-plugin', 'plugin.json')).version, '0.7.0');
+  test('plugin.json が 0.7.x で、README、requirements.md も同じ版。marketplace.json に別の版を書いていない', () => {
+    const v = JSON.parse(rd('.claude-plugin', 'plugin.json')).version;
+    assert.match(v, /^0\.7\.\d+$/);
     const mk = JSON.parse(rd('.claude-plugin', 'marketplace.json'));
-    for (const p of mk.plugins || []) assert.ok(p.version === undefined || p.version === '0.7.0', `marketplace.json の版: ${p.version}`);
-    assert.match(rd('README.md'), /v0\.7\.0/);
-    if (HAS_REQ) assert.match(rd('docs', 'requirements.md'), /^版: 0\.7\.0/m);
+    for (const p of mk.plugins || []) assert.ok(p.version === undefined || p.version === v, `marketplace.json の版: ${p.version}`);
+    assert.ok(rd('README.md').includes(`v${v}`), `README に v${v} が無い`);
+    if (HAS_REQ) assert.ok(rd('docs', 'requirements.md').split('\n').some((l) => l.startsWith(`版: ${v}`)), `requirements.md に 版: ${v} が無い`);
   });
 });
