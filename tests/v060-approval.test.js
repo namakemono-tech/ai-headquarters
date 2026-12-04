@@ -65,6 +65,8 @@ function say(root, s) {
   return ctx(hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '承認' }));
 }
 const saidCount = (root, s) => said[`${root}|${s}`] || 0;
+// 指揮官の決心の入力(0.7.2 から、目標の承認のあと、計画の承認の前に要る。K101)
+const decide = (root, s) => hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '第1案' });
 
 // 節の本文を差し替える(メインセッションの Edit に当たる)。書き込んだあとに PostToolUse(approval.js post)を起こす
 function section(text, head) {
@@ -115,6 +117,7 @@ function decided() {
   const root = fix();
   say(root, 'S1'); // 目標の承認
   setGoalApproval(root, 'S1', '済 2026-11-25 10:00');
+  decide(root, 'S1'); // 決心
   mainEdit(root, 'S1', '方針', POLICY);
   say(root, 'S1'); // 計画の承認
   passes(launch(root, 'S1'), '計画の承認のあと、同じセッションで unit を起動できる');
@@ -129,6 +132,7 @@ describe('0.6.0 承認: 新しい雛形の作戦記録(「### 時程」が無い
     assert.equal(launch(root, 'S1').d, 'deny', '目標の承認だけでは止まる(K35)');
     unlock(root);
     setGoalApproval(root, 'S1', '済 2026-11-25 10:00');
+    decide(root, 'S1');
     mainEdit(root, 'S1', '方針', POLICY);
     say(root, 'S1');
     passes(launch(root, 'S1'), '計画の承認のあと');

@@ -125,8 +125,11 @@ describe('0.7.1: 説明(受6)', () => {
   });
 });
 
+// 0.7.2 から、版は 0.7.1 以降の 0.7.x(いまの版は v072-decision-gate で確かめる)
 describe('0.7.1: 版(受7)', () => {
-  test('plugin.json の版が 0.7.1', () => {
-    assert.equal(JSON.parse(rd('.claude-plugin', 'plugin.json')).version, '0.7.1');
+  test('plugin.json の版が 0.7.1 以降の 0.7.x', () => {
+    const v = JSON.parse(rd('.claude-plugin', 'plugin.json')).version;
+    assert.match(v, /^0\.7\.\d+$/);
+    assert.ok(Number(v.split('.')[2]) >= 1, v);
   });
 });

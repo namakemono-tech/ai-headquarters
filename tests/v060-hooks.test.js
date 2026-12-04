@@ -49,6 +49,9 @@ function runRaw(name, root, raw, args = []) {
 const hook = (name, root, input, args) => { const r = runRaw(name, root, JSON.stringify({ cwd: root, ...input }), args); return r.stdout.trim() ? JSON.parse(r.stdout) : {}; };
 const ctx = (o) => (o.hookSpecificOutput || {}).additionalContext || '';
 const say = (root, prompt, s = 'S1') => hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt });
+// 指揮官の決心の入力(0.7.2 から、計画の承認の前に要る。K101)と、決心の入力の行を除いた記録
+const decide = (root, s = 'S1') => say(root, '第1案', s);
+const kept = (root) => rows(root).filter((r) => r.kind !== 'decision');
 const rows = (root) => { try { return fs.readFileSync(path.join(root, '.ai-headquarters', 'state', 'approvals.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const ORDER = '【企図】x\n【任務】x\n【状況】なし\n【変更してよいファイル】\nsrc/a.js\n【制約と完了条件】動く\n【報告してほしいこと】なし';
 function launch(root, s = 'S1') {
@@ -106,19 +109,22 @@ describe('承認の記録: 壊れた入力と、作戦記録の無いとき', ()
 describe('承認の記録: 作戦番号の揺れ', () => {
   test('op-010.md と OP-9.md が混ざっても最大(10)に結び付き、guard が通す', () => {
     const root = fix({ 'OP-9.md': OP(), 'op-010.md': OP('修正 物差しを足した') });
+    decide(root);
     say(root, '承認');
-    assert.equal(rows(root)[0].operation, 'OP-010');
-    assert.equal(rows(root)[0].kind, 'plan');
+    assert.equal(kept(root)[0].operation, 'OP-010');
+    assert.equal(kept(root)[0].kind, 'plan');
     assert.equal(dec(launch(root)), null);
   });
   test('4桁の番号でも結び付き、guard が通す', () => {
     const root = fix({ 'OP-1234.md': OP('省略 企図に目標がすべてある') });
+    decide(root);
     say(root, '承認');
-    assert.equal(rows(root)[0].operation, 'OP-1234');
+    assert.equal(kept(root)[0].operation, 'OP-1234');
     assert.equal(dec(launch(root)), null);
   });
   test('新しい作戦記録を作ると、前の作戦の承認では通らない', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
+    decide(root);
     say(root, '承認');
     assert.equal(dec(launch(root)), null);
     fs.writeFileSync(path.join(root, '.ai-headquarters', 'operations', 'OP-002.md'), OP('修正 x'));
@@ -130,8 +136,9 @@ describe('承認の記録: 「目標の承認: 」の行の語と、方針', () 
   for (const [line, kind] of [['未', 'goals'], ['修正 物差しを1つ足した', 'plan'], ['省略 企図に目標がすべてある', 'plan'], ['済 2026-11-25 10:00', 'goals'], ['未(回答待ち)', 'goals'], ['しゅうせい', 'goals']]) {
     test(`「目標の承認: ${line}」での最初の「承認」は ${kind}`, () => {
       const root = fix({ 'OP-001.md': OP(line) });
+      decide(root);
       say(root, '承認');
-      assert.equal(rows(root)[0].kind, kind);
+      assert.equal(kept(root)[0].kind, kind);
       assert.equal(dec(launch(root)), kind === 'plan' ? null : 'deny');
     });
   }
@@ -139,8 +146,9 @@ describe('承認の記録: 「目標の承認: 」の行の語と、方針', () 
   for (const [line, kind] of [['未決心', 'goals'], ['修正 物差しを1つ足した', 'plan'], ['省略 企図に目標がすべてある', 'plan'], ['承認 2026-11-25 10:00', 'goals'], ['未決心(回答待ち)', 'goals']]) {
     test(`0.6.0 の行「目標の決心: ${line}」での最初の「承認」は ${kind}`, () => {
       const root = fix({ 'OP-001.md': OP().replace(/^目標の承認: .*$/m, `目標の決心: ${line}`) });
+      decide(root);
       say(root, '承認');
-      assert.equal(rows(root)[0].kind, kind);
+      assert.equal(kept(root)[0].kind, kind);
       assert.equal(dec(launch(root)), kind === 'plan' ? null : 'deny');
     });
   }
@@ -153,12 +161,13 @@ describe('承認の記録: 「目標の承認: 」の行の語と、方針', () 
     test(`方針が${label}のときは、計画の承認として記録せず、案内を出す`, () => {
       const root = fix({ 'OP-001.md': OP('修正 x', policy) });
       assert.match(ctx(say(root, '承認')), /「## 方針」が書かれていない/);
-      assert.equal(rows(root).length, 0);
+      assert.equal(kept(root).length, 0);
       assert.equal(dec(launch(root)), 'deny');
     });
   }
   test('計画の承認では、「## 承認」に計画の承認の1行が書き足される(指紋つき)', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
+    decide(root);
     say(root, '承認');
     const t = fs.readFileSync(path.join(root, '.ai-headquarters', 'operations', 'OP-001.md'), 'utf8');
     const fp = FP.fingerprints(t);
@@ -226,13 +235,15 @@ src/a.js が直っている
     say(root, '承認');
     const p3 = path.join(dir, 'OP-003.md');
     fs.writeFileSync(p3, fs.readFileSync(p3, 'utf8').replace('目標の承認: 未', '目標の承認: 済'));
+    decide(root);
     say(root, '承認');
-    assert.deepEqual(rows(root).filter((r) => r.operation === 'OP-003').map((r) => r.kind), ['goals', 'plan']);
+    assert.deepEqual(rows(root).filter((r) => r.operation === 'OP-003').map((r) => r.kind), ['goals', 'decision', 'plan']);
     assert.equal(dec(launch(root, 'S1')), null);
   });
   test('新しい雛形に書き直し、目標と計画の「承認」を入れ直すと、unit を起動できる', () => {
     const root = oldFix();
     fs.writeFileSync(path.join(root, '.ai-headquarters', 'operations', 'OP-002.md'), OP('修正 0.5.0 の作戦記録を新しい雛形に書き直した').replace('# OP-001', '# OP-002'));
+    decide(root);
     say(root, '承認');
     assert.equal(dec(launch(root, 'S1')), null);
   });
@@ -242,6 +253,7 @@ describe('独立した点検(T10)の指摘で直したもの', () => {
   const opDir = (root) => path.join(root, '.ai-headquarters', 'operations');
   test('重1: 閉じた作戦の承認では unit を起動できず、閉じた作戦には「承認」を記録しない', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
+    decide(root);
     say(root, '承認');
     assert.equal(dec(launch(root, 'S1')), null, '閉じる前は起動できる');
     const p = path.join(opDir(root), 'OP-001.md');
@@ -256,6 +268,7 @@ describe('独立した点検(T10)の指摘で直したもの', () => {
   });
   test('軽1: 「引き継ぎ待ち: なし」は引き継ぎ待ちとして記録せず、別のセッションは受け継げない。日時を書いた行は記録する', () => {
     const root = fix({ 'OP-001.md': OP('修正 x') });
+    decide(root);
     say(root, '承認');
     const p = path.join(opDir(root), 'OP-001.md');
     const post = (line) => {
@@ -272,6 +285,7 @@ describe('独立した点検(T10)の指摘で直したもの', () => {
   });
   test('軽2: 新しい雛形に「## 計画」の見出しを足しても、0.5.0 までの形と見なさない', () => {
     const root = fix({ 'OP-001.md': OP('修正 x').replace('## いま', '## 計画\n手順1 unit が直す\n## いま') });
+    decide(root);
     say(root, '承認');
     assert.equal(dec(launch(root, 'S1')), null);
   });

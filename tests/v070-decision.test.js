@@ -80,8 +80,8 @@ describe('0.7.0: 文書どうしの食い違い', () => {
 
 describe('0.7.0: SKILL.md の見積と決心(受4)', () => {
   const S = rd('skills', 'mission-analysis', 'SKILL.md');
-  test('簡易の短い見積は、幕僚長が行動方針を2案以上挙げて推奨を示す。サブエージェントは起動しない', () => {
-    for (const w of ['短い見積', '幕僚長が自分で行い', '2案以上', '推奨の1案と理由']) assert.ok(S.includes(w), w);
+  test('簡易の短い見積は、幕僚長が成り立つ行動方針を挙げて(0.7.2 から3案まで)推奨を示す。サブエージェントは起動しない', () => {
+    for (const w of ['短い見積', '幕僚長が自分で行い', '成り立つ行動方針を挙げ(3案まで)', '推奨の1案と理由']) assert.ok(S.includes(w), w);
   });
   test('完全の見積は4体(intel、plans、inspector と幕僚長)', () => {
     assert.match(S, /intel に状況を調べさせ、plans に2〜3案を作らせ、inspector に各案の弱点を攻めさせ/);
@@ -150,6 +150,8 @@ function hook(name, root, input) {
 }
 const ctx = (o) => (o.hookSpecificOutput || {}).additionalContext || '';
 const say = (root, s) => ctx(hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '承認' }));
+// 指揮官の決心の入力(0.7.2 から、計画の承認の前に要る。K101)
+const decide = (root, s) => hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '第1案' });
 const ORDER = '【企図】x\n【任務】x\n【状況】なし\n【変更してよいファイル】\nsrc/a.js\n【制約と完了条件】動く\n【報告してほしいこと】なし';
 let tu = 0;
 function launch(root, s) {
@@ -195,6 +197,7 @@ describe('0.7.0: Hooks の文と、決心の段の「承認」(受5)', () => {
   test('計画の承認のあとに決心の行を書き換えると、起動できない', () => {
     const root = fix(OP(NEW));
     say(root, 'S1');
+    decide(root, 'S1');
     policy(root, POLICY070);
     say(root, 'S1');
     passes(launch(root, 'S1'), '計画の承認のあと');
@@ -207,6 +210,7 @@ describe('0.7.0: 決心の行が無い作戦記録も今までどおり(受6)', 
   test('0.6.1 の行(「目標の承認: 」)で、決心の行の無い方針でも、計画の承認と unit の起動が通る', () => {
     const root = fix(OP(NEW));
     say(root, 'S1');
+    decide(root, 'S1');
     policy(root, POLICY061);
     assert.match(say(root, 'S1'), /計画の承認として/);
     passes(launch(root, 'S1'), '0.6.1 の形');
@@ -214,6 +218,7 @@ describe('0.7.0: 決心の行が無い作戦記録も今までどおり(受6)', 
   test('0.6.0 の行(「目標の決心: 未決心」)で、決心の行の無い方針でも、計画の承認と unit の起動が通る', () => {
     const root = fix(OP('目標の決心: 未決心'));
     say(root, 'S1');
+    decide(root, 'S1');
     policy(root, POLICY061);
     assert.match(say(root, 'S1'), /計画の承認として/);
     passes(launch(root, 'S1'), '0.6.0 の形');

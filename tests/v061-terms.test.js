@@ -58,6 +58,8 @@ function hook(name, root, input, args = []) {
 const ctx = (o) => (o.hookSpecificOutput || {}).additionalContext || '';
 const said = [];
 const say = (root, s) => { const t = ctx(hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '承認' })); said.push(t); return t; };
+// 指揮官の決心の入力(0.7.2 から、計画の承認の前に要る。K101)
+const decide = (root, s) => hook('approval.js', root, { session_id: s, hook_event_name: 'UserPromptSubmit', prompt: '第1案' });
 const ORDER = '【企図】x\n【任務】x\n【状況】なし\n【変更してよいファイル】\nsrc/a.js\n【制約と完了条件】動く\n【報告してほしいこと】なし';
 let tu = 0;
 function launch(root, s) {
@@ -87,6 +89,7 @@ describe('0.6.1: 新しい雛形の行(「目標の承認: 未」)', () => {
     assert.equal(r1.d, 'deny', '目標の承認だけでは止まる');
     assert.match(r1.reason, /目標の承認の記録しかありません/);
     write(root, read(root).replace('目標の承認: 未', '目標の承認: 済 2026-12-03 10:00').replace('## 方針\n未作成', `## 方針\n${POLICY}`));
+    decide(root, 'S1');
     const t2 = say(root, 'S1');
     assert.match(t2, /計画の承認として/);
     const log = read(root);
@@ -98,6 +101,7 @@ describe('0.6.1: 新しい雛形の行(「目標の承認: 未」)', () => {
   for (const w of ['修正 物差しを1つ足した', '省略 指揮官が目標を書いて渡した']) {
     test(`「目標の承認: ${w.split(' ')[0]}」なら、最初の「承認」を計画の承認として記録する`, () => {
       const root = fix(OP(NEW.replace('目標の承認: 未', `目標の承認: ${w}`), POLICY));
+      decide(root, 'S1');
       assert.match(say(root, 'S1'), /計画の承認として/);
       passes(launch(root, 'S1'), '1回の「承認」で');
     });
@@ -113,6 +117,7 @@ describe('0.6.1: 新しい雛形の行(「目標の承認: 未」)', () => {
     const root = fix(OP(NEW));
     say(root, 'S1');
     write(root, read(root).replace('目標の承認: 未', '目標の承認: 済 2026-12-03 10:00').replace('## 方針\n未作成', `## 方針\n${POLICY}`));
+    decide(root, 'S1');
     say(root, 'S1');
     postIma(root, 'S1', '引き継ぎ待ち: 2026-12-03 11:00');
     assert.match(startLine(root, 'S2'), /OP-001 は引き継ぎ待ちです/);
@@ -127,6 +132,7 @@ describe('0.6.1: 0.6.0 の行の作戦記録を、書き直さずに続けられ
     const root = fix(OP('目標の決心: 未決心', POLICY));
     say(root, 'S1'); // 0.6.0 では目標の決心
     write(root, read(root).replace('目標の決心: 未決心', '目標の決心: 承認 2026-12-01 10:00'));
+    decide(root, 'S1');
     say(root, 'S1'); // 0.6.0 では計画の決心
     // 0.6.0 の Hooks が書き足した行の形に置き直す(新しい Hooks が書く行は消す)
     const fp = /指紋 ([0-9a-f]{12}\/[0-9a-f]{12})/.exec(read(root))[1];
@@ -156,6 +162,7 @@ describe('0.6.1: 0.6.0 の行の作戦記録を、書き直さずに続けられ
   for (const w of ['修正 物差しを1つ足した', '省略']) {
     test(`「目標の決心: ${w.split(' ')[0]}」の行も読み、最初の「承認」を計画の承認として記録する`, () => {
       const root = fix(OP(`目標の決心: ${w}`, POLICY));
+      decide(root, 'S1');
       assert.match(say(root, 'S1'), /計画の承認として/);
       passes(launch(root, 'S1'), '0.6.0 の行で1回の「承認」');
     });

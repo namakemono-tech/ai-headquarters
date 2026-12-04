@@ -2,6 +2,8 @@
 // 承認の記録(0.6.0。設計書 4.2)。道は1本(state/approvals.jsonl)。
 // UserPromptSubmit: 指揮官の「承認」だけを、最新の作戦記録に結び付けて1行足す(goals、plan、milestone。accept もここで足すことがある)。
 //   目標の承認と計画の承認を分けて記録する(K35)。迷ったら止める側(目標の承認)に倒す。
+//   目標の承認のあと、計画の承認の前の指揮官の入力は、決心の入力(decision)として1行足す(0.7.2。K101。入力の文は読まず、残さない)。
+//   決心の入力が無ければ、「承認」を計画の承認として記録しない(受け継ぎの申し出のあとと、記録し直しは見ない)。
 //   計画の承認と記録し直しの行には、「## 目標」と「## 方針」の2つの指紋を入れ、作戦記録の「## 承認」の節に1行書き足す。
 // PostToolUse(引数 post): メインセッションが作戦記録の「## いま」に足した「引き継ぎ待ち: 」「受け継ぎの申し出: 」から、offer と claim を足す(K75)。
 // どんな入力でも指揮官の発言と作業を止めない(異常は握りつぶして exit 0)。
@@ -125,9 +127,35 @@ function isApproval(prompt) {
   return s === '承認';
 }
 
+// 指揮官の入力か(空でなく、<task-notification> などのタグで始まらない)。中身は読まない
+function fromCommander(prompt) {
+  if (typeof prompt !== 'string') return false;
+  const s = prompt.replace(/^[\s　﻿]+/, '');
+  return s !== '' && !/^<[a-z][\w-]*(?:\s[^>]*)?>/i.test(s);
+}
+const isOldFormat = (log) => !/^目標の(?:承認|決心)\s*[:：]/m.test(String(log || '')) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(String(log || '')) || /^##\s*計画\s*$/m.test(String(log || '')));
+// 決心の入力として記録する条件の2と3(0.7.2。設計 2.1): 目標の承認が済み、承認を持つ行がまだ無い。その入力を処理する前の状態で見る
+const goalsDone = (rows, log) => rows.some((r) => r.kind === 'goals') || ['済', '修正', '省略'].includes(goalApproval(log));
+const awaitingDecision = (rows, log) => goalsDone(rows, log) && !rows.some((r) => HOLD.includes(r.kind));
+const decisionRow = (me, operation) => ({ ts: new Date().toISOString(), session_id: me, operation, kind: 'decision' });
+
+// 「承認」でない入力。決心の入力の条件(設計 2.1)を満たすときだけ、decisionの行を足す。知らせは出さない
+function noteDecision(input) {
+  if (!fromCommander(input.prompt)) return;
+  const me = input.session_id;
+  if (typeof me !== 'string' || me === '') return;
+  const root = path.resolve(String(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd()));
+  const latest = latestOperation(root);
+  if (latest === null) return;
+  const log = readOperation(root, latest);
+  if (!resultOpen(log) || isOldFormat(log)) return;
+  const operation = `OP-${String(latest).padStart(3, '0')}`;
+  if (awaitingDecision(readRows(root, operation), log)) appendRow(root, decisionRow(me, operation));
+}
+
 function mainPrompt(input) {
   // 指揮官以外の出どころ(サブエージェントの報告の知らせは <task-notification> で始まる)は、完全一致で落ちる
-  if (!isApproval(input.prompt)) return;
+  if (!isApproval(input.prompt)) { noteDecision(input); return; }
   const me = input.session_id;
   if (typeof me !== 'string' || me === '') return;
   const root = path.resolve(String(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd()));
@@ -145,12 +173,20 @@ function mainPrompt(input) {
     return;
   }
   // 0.5.0 までの形の作戦記録は記録せずに、移し方を示す(guard.js と同じ見分け方と同じ文。「目標の決心: 」は 0.6.0 の行)
-  if (!/^目標の(?:承認|決心)\s*[:：]/m.test(String(log || '')) && (/^###\s*(時程|目標の決心|計画の決心)\s*$/m.test(String(log || '')) || /^##\s*計画\s*$/m.test(String(log || '')))) {
+  if (isOldFormat(log)) {
     say('UserPromptSubmit', `作戦記録 ${operation} は 0.5.0 までの形(「### 時程」や「## 計画」がある)なので、承認は記録していません。${MIGRATE(operation)}`);
     return;
   }
   const rows = readRows(root, operation);
   const fp = fingerprints(log);
+  // すでに承認を持つ行がある作戦(0.7.1までに計画の承認まで済んだ作戦を含む)は、決心の入力を見ない(0.7.2。K101)
+  const hadHold = rows.some((r) => HOLD.includes(r.kind));
+  // 「## 方針」が書かれる前の「承認」は、推奨の案への決心の入力として記録する(目標の承認になる「承認」は、条件2を満たさないので記録しない)
+  if (!policyWritten(log) && awaitingDecision(rows, log)) {
+    const d = decisionRow(me, operation);
+    appendRow(root, d);
+    rows.push(d);
+  }
   let holder = lastOf(rows, HOLD);
   let inherited = false;
   // 引き継ぎ待ち(別のセッションの offer。あとに accept も cancel も無い)が残っていれば、まず受け継ぐ。
@@ -168,19 +204,27 @@ function mainPrompt(input) {
   // どれでもなければ、目標の承認に倒す
   const lastPlan = lastOf(rows, ['plan', 'milestone']);
   let kind;
+  // claimed は、前の計画の承認があるとき(hadHold)にしか真にならない。念のため、受け継ぎの申し出の例外を名前で残す
+  let claimed = false;
   if (holder && holder.session_id === me) kind = 'milestone';
   else if (rows.some((r) => r.kind === 'goals' && r.session_id === me)) kind = 'plan';
   else if (!holder && ['修正', '省略'].includes(goalApproval(log))) kind = 'plan';
-  else if (rows.some((r) => r.kind === 'claim' && r.session_id === me) && sameFp(lastPlan, fp)) kind = 'plan';
+  else if (rows.some((r) => r.kind === 'claim' && r.session_id === me) && sameFp(lastPlan, fp)) { kind = 'plan'; claimed = true; }
   else kind = 'goals';
   const ts = new Date().toISOString();
   if (kind === 'goals') {
     appendRow(root, { ts, session_id: me, operation, kind });
-    say('UserPromptSubmit', `指揮官の承認を、目標の承認として ${operation} に記録しました。unit はまだ起動できません。「## 承認」の目標の行を「目標の承認: 済 」と日時に書き換え(0.6.0 の雛形で作った記録でも、この形に書き換えてかまいません)、見積を示して決心を受け、決心と計画を「## 方針」に書いて示し、改めて「承認」とだけ入力してもらってください。(別のセッションで続けている作戦なら、「## いま」に「受け継ぎの申し出: 」の行を書いてから「承認」を受けると、計画の承認として記録されます。)`);
+    say('UserPromptSubmit', `指揮官の承認を、目標の承認として ${operation} に記録しました。unit はまだ起動できません。「## 承認」の目標の行を「目標の承認: 済 」と日時に書き換え(0.6.0 の雛形で作った記録でも、この形に書き換えてかまいません)、見積を示して決心を受け、決心と計画を「## 方針」に書いて示し、改めて「承認」とだけ入力してもらってください。次の応答では、計画を示さず、見積(案と推奨)だけを示して決心を受けてください。決心の入力が無いと、計画の承認は記録されません。(別のセッションで続けている作戦なら、「## いま」に「受け継ぎの申し出: 」の行を書いてから「承認」を受けると、計画の承認として記録されます。)`);
     return;
   }
   if (!policyWritten(log)) {
-    say('UserPromptSubmit', `${operation} の「## 方針」が書かれていない(節が無い、空、または「未作成」)ため、計画の承認として記録していません。見積を示したあとの「承認」なら、推奨の案への決心として扱ってかまいません(Hooksは決心を記録しません)。決心と計画を「## 方針」に書いて示してから、改めて「承認」とだけ入力してもらってください。`);
+    say('UserPromptSubmit', `${operation} の「## 方針」が書かれていない(節が無い、空、または「未作成」)ため、計画の承認として記録していません。見積を示したあとの「承認」なら、推奨の案への決心として扱ってかまいません。決心と計画を「## 方針」に書いて示してから、改めて「承認」とだけ入力してもらってください。`);
+    return;
+  }
+  // 計画の承認には、決心の入力が要る(0.7.2。K101)。受け継ぎの申し出のあと(前の計画の承認と同じ指紋)と、記録し直しと、
+  // すでに承認を持つ行がある作戦は見ない
+  if (kind === 'plan' && !claimed && !hadHold && !rows.some((r) => r.kind === 'decision')) {
+    say('UserPromptSubmit', '決心の入力がまだありません。行動方針の案と推奨を指揮官に示し、案の番号か名前で答えてもらってください(「第1案」「推奨案で」など)。そのあと、決心を「## 方針」の最初の行に書き、改めて「承認」とだけ入力してもらってください。');
     return;
   }
   appendRow(root, { ts, session_id: me, operation, kind, ...fp });
